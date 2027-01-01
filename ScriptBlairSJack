@@ -7,9 +7,8 @@ if PG:FindFirstChild("SJHUD") then PG.SJHUD:Destroy() end
 local S = {FB = false, G = false, E = false, C = false, SND = false, SAN = false}
 local DefL = {Brightness = L.Brightness, ClockTime = L.ClockTime, FogEnd = L.FogEnd, GlobalShadows = L.GlobalShadows, Ambient = L.Ambient}
 
--- Точные названия проклятых предметов (без мебели)
 local ExactCursed = {"spirit board", "spiritboard", "ouija", "summoningcircle", "summoning circle", "tarot", "musicbox", "music box", "voodoo", "cursed mirror", "haunted mirror"}
-local IgnoredM = {"dummy", "rig", "mannequin", "skeleton", "skull", "statue", "npc", "shop", "lobby", "preview", "display", "ragdoll", "corpse", "cabinet", "cardboard", "cutting", "truck", "hose", "wallmirror", "computer"}
+local IgnoredM = {"dummy", "rig", "mannequin", "skeleton", "skull", "statue", "npc", "shop", "lobby", "preview", "display", "ragdoll", "corpse", "cabinet", "cardboard", "cutting", "truck", "hose", "wallmirror", "computer", "figure", "plush", "miku", "toy", "decor", "prop"}
 
 local GUI = Instance.new("ScreenGui", PG)
 GUI.Name = "SJHUD"
@@ -141,7 +140,10 @@ task.spawn(function()
             for _, o in ipairs(W:GetDescendants()) do
                 if o:IsA("Model") and not isPlr(o) and not farOrJunk(o) then
                     local lo = string.lower(o.Name)
-                    if (o:FindFirstChildOfClass("Humanoid") or string.find(lo, "ghost") or string.find(lo, "entity")) and (o:FindFirstChild("HumanoidRootPart") or o:FindFirstChild("Head")) then
+                    local root = o:FindFirstChild("HumanoidRootPart")
+                    local isMobileEntity = root and not root.Anchored
+                    local isGhostFolder = o.Parent and (string.find(string.lower(o.Parent.Name), "ghost") or string.find(string.lower(o.Parent.Name), "entit"))
+                    if isGhostFolder or (isMobileEntity and (o:FindFirstChildOfClass("Humanoid") or string.find(lo, "ghost") or string.find(lo, "entity"))) then
                         mark(o, "SJ_G", Color3.fromRGB(255, 45, 45), "👻 " .. o.Name)
                     end
                 end
