@@ -6,7 +6,6 @@ local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Очистка старой копии, если скрипт запускается повторно
 if PlayerGui:FindFirstChild("SamuraiJackHUD") then
     PlayerGui.SamuraiJackHUD:Destroy()
 end
@@ -15,6 +14,7 @@ local State = {
     Fullbright = false,
     GhostESP = false,
     EvidenceESP = false,
+    CursedESP = false,
     SoundTracker = false,
     SanityHUD = false
 }
@@ -27,13 +27,13 @@ local DefaultLighting = {
     Ambient = Lighting.Ambient
 }
 
--- Создание основного интерфейса
+local CursedKeywords = {"voodoo", "doll", "ouija", "board", "tarot", "mirror", "musicbox", "music box", "summoning", "circle", "cursed"}
+
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SamuraiJackHUD"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = PlayerGui
 
--- Плавающая кнопка SJ
 local OpenBtn = Instance.new("TextButton")
 OpenBtn.Size = UDim2.new(0, 48, 0, 48)
 OpenBtn.Position = UDim2.new(0, 12, 0.45, 0)
@@ -45,10 +45,9 @@ OpenBtn.TextSize = 18
 OpenBtn.Parent = ScreenGui
 Instance.new("UICorner", OpenBtn).CornerRadius = UDim.new(1, 0)
 
--- Главное окно меню
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 230, 0, 260)
-MainFrame.Position = UDim2.new(0.5, -115, 0.5, -130)
+MainFrame.Size = UDim2.new(0, 240, 0, 310)
+MainFrame.Position = UDim2.new(0.5, -120, 0.5, -155)
 MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
 MainFrame.Visible = true
 MainFrame.Parent = ScreenGui
@@ -67,10 +66,9 @@ OpenBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = not MainFrame.Visible
 end)
 
--- Виджет рассудка сверху экрана
 local SanityLabel = Instance.new("TextLabel")
-SanityLabel.Size = UDim2.new(0, 170, 0, 30)
-SanityLabel.Position = UDim2.new(0.5, -85, 0, 10)
+SanityLabel.Size = UDim2.new(0, 175, 0, 30)
+SanityLabel.Position = UDim2.new(0.5, -87, 0, 10)
 SanityLabel.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
 SanityLabel.BackgroundTransparency = 0.2
 SanityLabel.TextColor3 = Color3.fromRGB(0, 255, 130)
@@ -80,8 +78,6 @@ SanityLabel.Text = "🧠 Рассудок: --%"
 SanityLabel.Visible = false
 SanityLabel.Parent = ScreenGui
 Instance.new("UICorner", SanityLabel).CornerRadius = UDim.new(0, 8)
-
--- Вспомогательная функция создания кнопок в меню
 local yOffset = 38
 local function addButton(text, callback)
     local btn = Instance.new("TextButton")
@@ -105,7 +101,53 @@ local function addButton(text, callback)
     end)
 end
 
--- 1. Fullbright
+local function addHighlightWithLabel(target, tagName, color, labelText)
+    if not target or target:FindFirstChild(tagName) then return end
+
+    local h = Instance.new("Highlight")
+    h.Name = tagName
+    h.Adornee = target
+    h.FillColor = color
+    h.OutlineColor = Color3.fromRGB(255, 255, 255)
+    h.FillTransparency = 0.4
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Parent = target
+
+    if labelText then
+        local bg = Instance.new("BillboardGui")
+        bg.Name = tagName .. "_Label"
+        bg.Size = UDim2.new(0, 160, 0, 35)
+        bg.AlwaysOnTop = true
+        bg.Adornee = target
+        bg.Parent = target
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = color
+        lbl.TextStrokeTransparency = 0
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 13
+        lbl.Parent = bg
+    end
+end
+
+local function clearTag(tagName)
+    for _, desc in ipairs(Workspace:GetDescendants()) do
+        if desc.Name == tagName or desc.Name == (tagName .. "_Label") then
+            desc:Destroy()
+        end
+    end
+end
+
+local function isPlayerCharacter(model)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Character == model then return true end
+    end
+    return false
+end
+
 addButton("Fullbright (Свет)", function(val)
     State.Fullbright = val
     if val then
@@ -119,47 +161,69 @@ addButton("Fullbright (Свет)", function(val)
     end
 end)
 
--- 2. Шкала рассудка
 addButton("Шкала рассудка", function(val)
     State.SanityHUD = val
     SanityLabel.Visible = val
 end)
 
--- 3. ESP (Подсветка)
-local function toggleESP(folderNames, tagName, color, val)
-    for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Highlight") and desc.Name == tagName then desc:Destroy() end
-    end
-    if not val then return end
-    for _, name in ipairs(folderNames) do
-        local folder = Workspace:FindFirstChild(name)
-        if folder then
-            for _, item in ipairs(folder:GetChildren()) do
-                local h = Instance.new("Highlight")
-                h.Name = tagName
-                h.Adornee = item
-                h.FillColor = color
-                h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                h.Parent = item
+addButton("ESP: Призрак", function(val)
+    State.GhostESP = val
+    if not val then clearTag("SJ_Ghost") end
+end)
+
+addButton("ESP: Проклятые предметы", function(val)
+    State.CursedESP = val
+    if not val then clearTag("SJ_Cursed") end
+end)
+
+addButton("ESP: Улики/Снаряжение", function(val)
+    State.EvidenceESP = val
+    if not val then clearTag("SJ_Items") end
+end)
+
+addButton("Метки шума + Вуду", function(val)
+    State.SoundTracker = val
+    if not val then clearTag("SJ_VoodooAlert") end
+end)
+task.spawn(function()
+    while task.wait(1) do
+        if State.GhostESP then
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("Model") and not isPlayerCharacter(obj) then
+                    local lowerName = string.lower(obj.Name)
+                    if obj:FindFirstChildOfClass("Humanoid") or string.find(lowerName, "ghost") or string.find(lowerName, "entity") then
+                        addHighlightWithLabel(obj, "SJ_Ghost", Color3.fromRGB(255, 45, 45), "👻 ПРИЗРАК (" .. obj.Name .. ")")
+                    end
+                end
+            end
+        end
+
+        if State.CursedESP then
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:IsDescendantOf(LocalPlayer.Character or Workspace) then
+                    local lowerName = string.lower(obj.Name)
+                    for _, kw in ipairs(CursedKeywords) do
+                        if string.find(lowerName, kw) then
+                            local target = obj:IsA("BasePart") and obj.Parent:IsA("Model") and obj.Parent ~= Workspace and obj.Parent or obj
+                            addHighlightWithLabel(target, "SJ_Cursed", Color3.fromRGB(190, 60, 255), "🔮 " .. target.Name)
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        if State.EvidenceESP then
+            local folder = Workspace:FindFirstChild("Items") or Workspace:FindFirstChild("Evidence")
+            if folder then
+                for _, item in ipairs(folder:GetChildren()) do
+                    addHighlightWithLabel(item, "SJ_Items", Color3.fromRGB(0, 255, 120), nil)
+                end
             end
         end
     end
-end
-
-addButton("ESP: Призрак", function(val)
-    toggleESP({"Ghosts", "Ghost"}, "SJ_Ghost", Color3.fromRGB(255, 50, 50), val)
 end)
 
-addButton("ESP: Улики/Предметы", function(val)
-    toggleESP({"Items", "Evidence"}, "SJ_Items", Color3.fromRGB(0, 255, 120), val)
-end)
-
--- 4. Метки шума
-addButton("Метки шума (5 сек)", function(val)
-    State.SoundTracker = val
-end)
-
--- Цикл обновления рассудка
 RunService.Heartbeat:Connect(function()
     if not State.SanityHUD then return end
     local s = LocalPlayer:FindFirstChild("Sanity", true) or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Sanity", true))
@@ -170,39 +234,54 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Отслеживание звуков
 local ignored = {Running=true, Jumping=true, Landing=true, FreeFalling=true, Climbing=true, Footstep=true}
-Workspace.DescendantAdded:Connect(function(d)
-    if d:IsA("Sound") then
-        d.Played:Connect(function()
-            if not State.SoundTracker or ignored[d.Name] or d.Looped then return end
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p.Character and d:IsDescendantOf(p.Character) then return end
+local function hookSound(d)
+    if not d:IsA("Sound") then return end
+    d.Played:Connect(function()
+        if not State.SoundTracker or ignored[d.Name] or d.Looped then return end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p.Character and d:IsDescendantOf(p.Character) then return end
+        end
+
+        local parent = d.Parent
+        if parent and parent:IsA("BasePart") then
+            local fullHierarchyName = string.lower(parent:GetFullName() .. " " .. d.Name)
+            
+            if string.find(fullHierarchyName, "voodoo") or string.find(fullHierarchyName, "doll") then
+                local dollTarget = (parent.Parent and parent.Parent:IsA("Model") and parent.Parent ~= Workspace) and parent.Parent or parent
+                addHighlightWithLabel(dollTarget, "SJ_VoodooAlert", Color3.fromRGB(255, 0, 180), "🪆 КУКЛА ВУДУ (ЗВУК!)")
+                task.delay(10, function()
+                    if dollTarget:FindFirstChild("SJ_VoodooAlert") then dollTarget.SJ_VoodooAlert:Destroy() end
+                    if dollTarget:FindFirstChild("SJ_VoodooAlert_Label") then dollTarget.SJ_VoodooAlert_Label:Destroy() end
+                end)
+                return
             end
-            if d.Parent and d.Parent:IsA("BasePart") then
-                local part = Instance.new("Part", Workspace)
-                part.Size = Vector3.new(1,1,1)
-                part.Position = d.Parent.Position
-                part.Anchored = true
-                part.CanCollide = false
-                part.Transparency = 1
 
-                local bg = Instance.new("BillboardGui", part)
-                bg.Size = UDim2.new(0, 160, 0, 40)
-                bg.AlwaysOnTop = true
-                bg.Adornee = part
+            local part = Instance.new("Part", Workspace)
+            part.Size = Vector3.new(1,1,1)
+            part.Position = parent.Position
+            part.Anchored = true
+            part.CanCollide = false
+            part.Transparency = 1
 
-                local lbl = Instance.new("TextLabel", bg)
-                lbl.Size = UDim2.new(1,0,1,0)
-                lbl.BackgroundTransparency = 1
-                lbl.Text = "🔊 " .. d.Name
-                lbl.TextColor3 = Color3.fromRGB(255, 200, 0)
-                lbl.TextStrokeTransparency = 0
-                lbl.Font = Enum.Font.GothamBold
-                lbl.TextSize = 13
+            local bg = Instance.new("BillboardGui", part)
+            bg.Size = UDim2.new(0, 160, 0, 40)
+            bg.AlwaysOnTop = true
+            bg.Adornee = part
 
-                task.delay(5, function() part:Destroy() end)
-            end
-        end)
-    end
-end)
+            local lbl = Instance.new("TextLabel", bg)
+            lbl.Size = UDim2.new(1,0,1,0)
+            lbl.BackgroundTransparency = 1
+            lbl.Text = "🔊 " .. d.Name
+            lbl.TextColor3 = Color3.fromRGB(255, 200, 0)
+            lbl.TextStrokeTransparency = 0
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 13
+
+            task.delay(5, function() part:Destroy() end)
+        end
+    end)
+end
+
+for _, desc in ipairs(Workspace:GetDescendants()) do hookSound(desc) end
+Workspace.DescendantAdded:Connect(hookSound)
