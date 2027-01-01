@@ -185,39 +185,85 @@ addButton("Метки шума + Вуду", function(val)
     State.SoundTracker = val
     if not val then clearTag("SJ_VoodooAlert") end
 end)
+local MaxScanDistance = 250 -- Максимальная дистанция поиска (в studs, ~70 метров), отсекает всё, что спрятано за картой
+
+-- Черный список декораций, манекенов и технических моделей
+local IgnoredModels = {
+    "dummy", "rig", "mannequin", "skeleton", "skull", "statue", 
+    "npc", "shop", "lobby", "preview", "display", "ragdoll", "corpse"
+}
+
+local function isTooFar(obj)
+    local char = LocalPlayer.Character
+    local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return true end
+
+    local targetPos
+    if obj:IsA("BasePart") then
+        targetPos = obj.Position
+    elseif obj:IsA("Model") then
+        local primary = obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+        if primary then targetPos = primary.Position end
+    end
+
+    if not targetPos then return true end
+    return (myRoot.Position - targetPos).Magnitude > MaxScanDistance
+end
+
+local function isIgnoredDecoration(name)
+    local lower = string.lower(name)
+    for _, word in ipairs(IgnoredModels) do
+        if string.find(lower, word) then return true end
+    end
+    return false
+end
+
 task.spawn(function()
     while task.wait(1) do
+        -- 1. Поиск призрака (только в радиусе карты и без манекенов)
         if State.GhostESP then
             for _, obj in ipairs(Workspace:GetDescendants()) do
-                if obj:IsA("Model") and not isPlayerCharacter(obj) then
-                    local lowerName = string.lower(obj.Name)
-                    if obj:FindFirstChildOfClass("Humanoid") or string.find(lowerName, "ghost") or string.find(lowerName, "entity") then
-                        addHighlightWithLabel(obj, "SJ_Ghost", Color3.fromRGB(255, 45, 45), "👻 ПРИЗРАК (" .. obj.Name .. ")")
-                    end
-                end
-            end
-        end
-
-        if State.CursedESP then
-            for _, obj in ipairs(Workspace:GetDescendants()) do
-                if (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:IsDescendantOf(LocalPlayer.Character or Workspace) then
-                    local lowerName = string.lower(obj.Name)
-                    for _, kw in ipairs(CursedKeywords) do
-                        if string.find(lowerName, kw) then
-                            local target = obj:IsA("BasePart") and obj.Parent:IsA("Model") and obj.Parent ~= Workspace and obj.Parent or obj
-                            addHighlightWithLabel(target, "SJ_Cursed", Color3.fromRGB(190, 60, 255), "🔮 " .. target.Name)
-                            break
+                if obj:IsA("Model") and not isPlayerCharacter(obj) and not isIgnoredDecoration(obj.Name) then
+                    if not isTooFar(obj) then
+                        local lowerName = string.lower(obj.Name)
+                        local hasHumanoid = obj:FindFirstChildOfClass("Humanoid") ~= nil
+                        local isGhostName = string.find(lowerName, "ghost") or string.find(lowerName, "entity") or string.find(lowerName, "spirit")
+                        
+                        if (hasHumanoid or isGhostName) and (obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Head")) then
+                            addHighlightWithLabel(obj, "SJ_Ghost", Color3.fromRGB(255, 45, 45), "👻 ПРИЗРАК (" .. obj.Name .. ")")
                         end
                     end
                 end
             end
         end
 
+        -- 2. Поиск проклятых предметов (только в пределах дома)
+        if State.CursedESP then
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if (obj:IsA("Model") or obj:IsA("BasePart")) and not isIgnoredDecoration(obj.Name) then
+                    local char = LocalPlayer.Character
+                    if (not char or not obj:IsDescendantOf(char)) and not isTooFar(obj) then
+                        local lowerName = string.lower(obj.Name)
+                        for _, kw in ipairs(CursedKeywords) do
+                            if string.find(lowerName, kw) then
+                                local target = (obj:IsA("BasePart") and obj.Parent:IsA("Model") and obj.Parent ~= Workspace) and obj.Parent or obj
+                                addHighlightWithLabel(target, "SJ_Cursed", Color3.fromRGB(190, 60, 255), "🔮 " .. target.Name)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        -- 3. Поиск улик и снаряжения
         if State.EvidenceESP then
             local folder = Workspace:FindFirstChild("Items") or Workspace:FindFirstChild("Evidence")
             if folder then
                 for _, item in ipairs(folder:GetChildren()) do
-                    addHighlightWithLabel(item, "SJ_Items", Color3.fromRGB(0, 255, 120), nil)
+                    if not isTooFar(item) then
+                        addHighlightWithLabel(item, "SJ_Items", Color3.fromRGB(0, 255, 120), nil)
+                    end
                 end
             end
         end
@@ -244,7 +290,7 @@ local function hookSound(d)
         end
 
         local parent = d.Parent
-        if parent and parent:IsA("BasePart") then
+        if parent and parent:IsA("BasePart") and not isTooFar(parent) then
             local fullHierarchyName = string.lower(parent:GetFullName() .. " " .. d.Name)
             
             if string.find(fullHierarchyName, "voodoo") or string.find(fullHierarchyName, "doll") then
