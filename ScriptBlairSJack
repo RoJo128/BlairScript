@@ -1,464 +1,208 @@
--- Загрузка UI-библиотеки Rayfield
-local Rayfield = loadstring(game:HttpGet('https://sirius.menu'))()
-
+local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Переменные состояния и настройки
+-- Очистка старой копии, если скрипт запускается повторно
+if PlayerGui:FindFirstChild("SamuraiJackHUD") then
+    PlayerGui.SamuraiJackHUD:Destroy()
+end
+
 local State = {
     Fullbright = false,
     GhostESP = false,
     EvidenceESP = false,
-    CursedESP = false,
     SoundTracker = false,
-    IgnorePlayers = true,
-    LogSoundsToConsole = false,
-    MarkerDuration = 5,
-    ShowSanityHUD = false
+    SanityHUD = false
 }
 
--- Цветовая схема для ESP
-local ESPColors = {
-    Ghost = Color3.fromRGB(255, 50, 50),      -- Красный (Призрак)
-    Evidence = Color3.fromRGB(0, 255, 120),   -- Зеленый (Улики)
-    Cursed = Color3.fromRGB(180, 50, 255)     -- Фиолетовый (Проклятые предметы)
-}
-
--- Черный список стандартных звуков
-local IgnoredSoundNames = {
-    ["Running"] = true, ["Jumping"] = true, ["Landing"] = true,
-    ["FreeFalling"] = true, ["Climbing"] = true, ["Swimming"] = true,
-    ["GettingUp"] = true, ["Died"] = true, ["Splash"] = true,
-    ["Footstep"] = true, ["Ambient"] = true, ["Rain"] = true, ["Wind"] = true
-}
-
--- Сохранение стандартных настроек освещения
 local DefaultLighting = {
     Brightness = Lighting.Brightness,
     ClockTime = Lighting.ClockTime,
     FogEnd = Lighting.FogEnd,
     GlobalShadows = Lighting.GlobalShadows,
-    OutdoorAmbient = Lighting.OutdoorAmbient,
     Ambient = Lighting.Ambient
 }
 
--- Создание главного окна меню
-local Window = Rayfield:CreateWindow({
-    Name = "Blair Helper | Mobile",
-    LoadingTitle = "Загрузка модулей...",
-    LoadingSubtitle = "Автор: Samurai Jack",
-    ConfigurationSaving = {
-        Enabled = false
-    }
-})
+-- Создание основного интерфейса
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SamuraiJackHUD"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
 
--- Создание вкладок
-local VisualTab = Window:CreateTab("Визуал и Свет", 4483362458)
-local TrackerTab = Window:CreateTab("Трекер событий", 4483362458)
-local InfoTab = Window:CreateTab("Об авторе", 4483362458)
+-- Плавающая кнопка SJ
+local OpenBtn = Instance.new("TextButton")
+OpenBtn.Size = UDim2.new(0, 48, 0, 48)
+OpenBtn.Position = UDim2.new(0, 12, 0.45, 0)
+OpenBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+OpenBtn.Text = "SJ"
+OpenBtn.TextColor3 = Color3.fromRGB(0, 255, 130)
+OpenBtn.Font = Enum.Font.GothamBold
+OpenBtn.TextSize = 18
+OpenBtn.Parent = ScreenGui
+Instance.new("UICorner", OpenBtn).CornerRadius = UDim.new(1, 0)
 
--- Мобильная кнопка открытия/закрытия меню
-local MobileToggleGui = Instance.new("ScreenGui")
-MobileToggleGui.Name = "SamuraiJackMobileBtn"
-MobileToggleGui.ResetOnSpawn = false
-MobileToggleGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+-- Главное окно меню
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 230, 0, 260)
+MainFrame.Position = UDim2.new(0.5, -115, 0.5, -130)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
 
-local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 50, 0, 50)
-ToggleBtn.Position = UDim2.new(0, 15, 0.5, -25)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleBtn.Text = "SJ"
-ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.TextSize = 18
-ToggleBtn.Draggable = true
-ToggleBtn.Parent = MobileToggleGui
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 32)
+Title.BackgroundTransparency = 1
+Title.Text = "Blair Helper | Samurai Jack"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.Parent = MainFrame
 
-local BtnCorner = Instance.new("UICorner")
-BtnCorner.CornerRadius = UDim.new(1, 0)
-BtnCorner.Parent = ToggleBtn
-
-local BtnStroke = Instance.new("UIStroke")
-BtnStroke.Color = Color3.fromRGB(0, 255, 120)
-BtnStroke.Thickness = 2
-BtnStroke.Parent = ToggleBtn
-
-local menuVisible = true
-ToggleBtn.MouseButton1Click:Connect(function()
-    menuVisible = not menuVisible
-    for _, gui in ipairs(CoreGui:GetChildren()) do
-        if gui.Name == "Rayfield" then
-            gui.Enabled = menuVisible
-        end
-    end
+OpenBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
 end)
 
--- Виджет шкалы рассудка (Sanity HUD)
-local SanityGui = Instance.new("ScreenGui")
-SanityGui.Name = "SamuraiJackSanityHUD"
-SanityGui.ResetOnSpawn = false
-SanityGui.Enabled = false
-SanityGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
-local SanityFrame = Instance.new("Frame")
-SanityFrame.Size = UDim2.new(0, 180, 0, 42)
-SanityFrame.Position = UDim2.new(0.5, -90, 0, 12)
-SanityFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-SanityFrame.BackgroundTransparency = 0.2
-SanityFrame.Draggable = true
-SanityFrame.Active = true
-SanityFrame.Parent = SanityGui
-
-local FrameCorner = Instance.new("UICorner")
-FrameCorner.CornerRadius = UDim.new(0, 8)
-FrameCorner.Parent = SanityFrame
-
-local BarBack = Instance.new("Frame")
-BarBack.Size = UDim2.new(0.9, 0, 0, 8)
-BarBack.Position = UDim2.new(0.05, 0, 0.68, 0)
-BarBack.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-BarBack.BorderSizePixel = 0
-BarBack.Parent = SanityFrame
-
-local BarFill = Instance.new("Frame")
-BarFill.Size = UDim2.new(1, 0, 1, 0)
-BarFill.BackgroundColor3 = Color3.fromRGB(0, 255, 120)
-BarFill.BorderSizePixel = 0
-BarFill.Parent = BarBack
-
+-- Виджет рассудка сверху экрана
 local SanityLabel = Instance.new("TextLabel")
-SanityLabel.Size = UDim2.new(1, 0, 0.6, 0)
-SanityLabel.BackgroundTransparency = 1
-SanityLabel.Text = "🧠 Рассудок: 100%"
-SanityLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+SanityLabel.Size = UDim2.new(0, 170, 0, 30)
+SanityLabel.Position = UDim2.new(0.5, -85, 0, 10)
+SanityLabel.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+SanityLabel.BackgroundTransparency = 0.2
+SanityLabel.TextColor3 = Color3.fromRGB(0, 255, 130)
 SanityLabel.Font = Enum.Font.GothamBold
-SanityLabel.TextSize = 13
-SanityLabel.Parent = SanityFrame
--- Функция поиска значения рассудка в данных игрока
-local function getSanityValue()
-    local sanityObj = LocalPlayer:FindFirstChild("Sanity", true) 
-        or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Sanity", true))
-    
-    if sanityObj and (sanityObj:IsA("NumberValue") or sanityObj:IsA("IntValue")) then
-        return math.clamp(math.floor(sanityObj.Value), 0, 100)
-    end
-    return nil
+SanityLabel.TextSize = 14
+SanityLabel.Text = "🧠 Рассудок: --%"
+SanityLabel.Visible = false
+SanityLabel.Parent = ScreenGui
+Instance.new("UICorner", SanityLabel).CornerRadius = UDim.new(0, 8)
+
+-- Вспомогательная функция создания кнопок в меню
+local yOffset = 38
+local function addButton(text, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.9, 0, 0, 34)
+    btn.Position = UDim2.new(0.05, 0, 0, yOffset)
+    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+    btn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 13
+    btn.Text = text .. ": ВЫКЛ"
+    btn.Parent = MainFrame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    yOffset = yOffset + 40
+
+    local enabled = false
+    btn.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        btn.Text = text .. (enabled and ": ВКЛ" or ": ВЫКЛ")
+        btn.BackgroundColor3 = enabled and Color3.fromRGB(0, 140, 80) or Color3.fromRGB(35, 35, 42)
+        callback(enabled)
+    end)
 end
 
--- Цикл обновления шкалы рассудка
-RunService.Heartbeat:Connect(function()
-    if not State.ShowSanityHUD then return end
-    
-    local val = getSanityValue()
-    if val ~= nil then
-        SanityLabel.Text = string.format("🧠 Рассудок: %d%%", val)
-        BarFill.Size = UDim2.new(val / 100, 0, 1, 0)
-        
-        if val > 60 then
-            BarFill.BackgroundColor3 = Color3.fromRGB(0, 255, 120)
-        elseif val > 30 then
-            BarFill.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
-        else
-            BarFill.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
-        end
-    else
-        SanityLabel.Text = "🧠 Рассудок: Нет данных"
-        BarFill.Size = UDim2.new(0, 0, 1, 0)
-    end
-end)
-
--- Логика Fullbright
-local function updateLighting()
-    if State.Fullbright then
+-- 1. Fullbright
+addButton("Fullbright (Свет)", function(val)
+    State.Fullbright = val
+    if val then
         Lighting.Brightness = 2
         Lighting.ClockTime = 14
         Lighting.FogEnd = 100000
         Lighting.GlobalShadows = false
-        Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
-        Lighting.Ambient = Color3.fromRGB(178, 178, 178)
+        Lighting.Ambient = Color3.fromRGB(180, 180, 180)
     else
-        Lighting.Brightness = DefaultLighting.Brightness
-        Lighting.ClockTime = DefaultLighting.ClockTime
-        Lighting.FogEnd = DefaultLighting.FogEnd
-        Lighting.GlobalShadows = DefaultLighting.GlobalShadows
-        Lighting.OutdoorAmbient = DefaultLighting.OutdoorAmbient
-        Lighting.Ambient = DefaultLighting.Ambient
-    end
-end
-
-Lighting.Changed:Connect(function()
-    if State.Fullbright then
-        updateLighting()
+        for k, v in pairs(DefaultLighting) do Lighting[k] = v end
     end
 end)
 
-VisualTab:CreateToggle({
-    Name = "Показать шкалу рассудка (%)",
-    CurrentValue = false,
-    Flag = "ToggleSanityHUD",
-    Callback = function(Value)
-        State.ShowSanityHUD = Value
-        SanityGui.Enabled = Value
-    end,
-})
+-- 2. Шкала рассудка
+addButton("Шкала рассудка", function(val)
+    State.SanityHUD = val
+    SanityLabel.Visible = val
+end)
 
-VisualTab:CreateToggle({
-    Name = "Fullbright (Максимальная яркость)",
-    CurrentValue = false,
-    Flag = "ToggleFullbright",
-    Callback = function(Value)
-        State.Fullbright = Value
-        updateLighting()
-    end,
-})
-
-VisualTab:CreateSection("Раздельный ESP (Подсветка)")
-
--- Функции ESP
-local function applyCategoryESP(obj, categoryName, color)
-    local tagName = "JackESP_" .. categoryName
-    if obj:FindFirstChild(tagName) then return end
-
-    local highlight = Instance.new("Highlight")
-    highlight.Name = tagName
-    highlight.Adornee = obj
-    highlight.FillColor = color
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.FillTransparency = 0.5
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Parent = obj
-end
-
-local function clearCategoryESP(categoryName)
-    local tagName = "JackESP_" .. categoryName
+-- 3. ESP (Подсветка)
+local function toggleESP(folderNames, tagName, color, val)
     for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Highlight") and desc.Name == tagName then
-            desc:Destroy()
+        if desc:IsA("Highlight") and desc.Name == tagName then desc:Destroy() end
+    end
+    if not val then return end
+    for _, name in ipairs(folderNames) do
+        local folder = Workspace:FindFirstChild(name)
+        if folder then
+            for _, item in ipairs(folder:GetChildren()) do
+                local h = Instance.new("Highlight")
+                h.Name = tagName
+                h.Adornee = item
+                h.FillColor = color
+                h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                h.Parent = item
+            end
         end
     end
 end
 
-VisualTab:CreateToggle({
-    Name = "ESP: Призрак (Красный)",
-    CurrentValue = false,
-    Flag = "ToggleGhostESP",
-    Callback = function(Value)
-        State.GhostESP = Value
-        if Value then
-            local ghostFolder = Workspace:FindFirstChild("Ghosts") or Workspace:FindFirstChild("Ghost")
-            if ghostFolder then
-                for _, obj in ipairs(ghostFolder:GetChildren()) do
-                    if obj:IsA("Model") or obj:IsA("BasePart") then
-                        applyCategoryESP(obj, "Ghost", ESPColors.Ghost)
-                    end
-                end
-            end
-        else
-            clearCategoryESP("Ghost")
-        end
-    end,
-})
+addButton("ESP: Призрак", function(val)
+    toggleESP({"Ghosts", "Ghost"}, "SJ_Ghost", Color3.fromRGB(255, 50, 50), val)
+end)
 
-VisualTab:CreateToggle({
-    Name = "ESP: Улики и снаряжение (Зеленый)",
-    CurrentValue = false,
-    Flag = "ToggleEvidenceESP",
-    Callback = function(Value)
-        State.EvidenceESP = Value
-        if Value then
-            local itemsFolder = Workspace:FindFirstChild("Items") or Workspace:FindFirstChild("Evidence")
-            if itemsFolder then
-                for _, obj in ipairs(itemsFolder:GetChildren()) do
-                    if obj:IsA("Model") or obj:IsA("BasePart") then
-                        applyCategoryESP(obj, "Evidence", ESPColors.Evidence)
-                    end
-                end
-            end
-        else
-            clearCategoryESP("Evidence")
-        end
-    end,
-})
+addButton("ESP: Улики/Предметы", function(val)
+    toggleESP({"Items", "Evidence"}, "SJ_Items", Color3.fromRGB(0, 255, 120), val)
+end)
 
-VisualTab:CreateToggle({
-    Name = "ESP: Проклятые предметы (Фиолетовый)",
-    CurrentValue = false,
-    Flag = "ToggleCursedESP",
-    Callback = function(Value)
-        State.CursedESP = Value
-        if Value then
-            local cursedFolder = Workspace:FindFirstChild("CursedItems") or Workspace:FindFirstChild("Cursed")
-            if cursedFolder then
-                for _, obj in ipairs(cursedFolder:GetChildren()) do
-                    if obj:IsA("Model") or obj:IsA("BasePart") then
-                        applyCategoryESP(obj, "Cursed", ESPColors.Cursed)
-                    end
-                end
-            end
-        else
-            clearCategoryESP("Cursed")
-        end
-    end,
-})
--- Фильтр игроков и звуков
-local function isFromPlayer(instance)
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player.Character and instance:IsDescendantOf(player.Character) then
-            return true
-        end
+-- 4. Метки шума
+addButton("Метки шума (5 сек)", function(val)
+    State.SoundTracker = val
+end)
+
+-- Цикл обновления рассудка
+RunService.Heartbeat:Connect(function()
+    if not State.SanityHUD then return end
+    local s = LocalPlayer:FindFirstChild("Sanity", true) or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Sanity", true))
+    if s and (s:IsA("NumberValue") or s:IsA("IntValue")) then
+        SanityLabel.Text = "🧠 Рассудок: " .. math.floor(s.Value) .. "%"
+    else
+        SanityLabel.Text = "🧠 Рассудок: Нет данных"
     end
-    return false
-end
+end)
 
-local function shouldTrackSound(sound)
-    if IgnoredSoundNames[sound.Name] then return false end
-    if State.IgnorePlayers and isFromPlayer(sound) then return false end
-    if sound.Looped then return false end
-    return true
-end
-
--- Создание метки шума с дистанцией в метрах
-local function createWorldMarker(position, labelText, color)
-    local markerPart = Instance.new("Part")
-    markerPart.Size = Vector3.new(1, 1, 1)
-    markerPart.Position = position
-    markerPart.Anchored = true
-    markerPart.CanCollide = false
-    markerPart.Transparency = 1
-    markerPart.Parent = Workspace
-
-    local billboard = Instance.new("BillboardGui")
-    billboard.Size = UDim2.new(0, 200, 0, 50)
-    billboard.AlwaysOnTop = true
-    billboard.Adornee = markerPart
-    billboard.Parent = markerPart
-
-    local textLabel = Instance.new("TextLabel")
-    textLabel.Size = UDim2.new(1, 0, 1, 0)
-    textLabel.BackgroundTransparency = 1
-    textLabel.TextColor3 = color
-    textLabel.TextStrokeTransparency = 0
-    textLabel.Font = Enum.Font.GothamBold
-    textLabel.TextSize = 14
-    textLabel.Parent = billboard
-
-    local distanceConnection
-    distanceConnection = RunService.RenderStepped:Connect(function()
-        if not markerPart or not markerPart.Parent then
-            distanceConnection:Disconnect()
-            return
-        end
-        
-        local char = LocalPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if root then
-            local studs = (root.Position - markerPart.Position).Magnitude
-            local meters = math.floor(studs / 3.57)
-            textLabel.Text = string.format("🔊 %s\n[%d м]", labelText, meters)
-        else
-            textLabel.Text = "🔊 " .. labelText
-        end
-    end)
-
-    task.delay(State.MarkerDuration, function()
-        if distanceConnection then distanceConnection:Disconnect() end
-        if markerPart and markerPart.Parent then markerPart:Destroy() end
-    end)
-end
-
-local function hookSound(sound)
-    if not sound:IsA("Sound") then return end
-
-    sound.Played:Connect(function()
-        if not State.SoundTracker then return end
-        if not shouldTrackSound(sound) then return end
-
-        local parentPart = sound.Parent
-        if parentPart and parentPart:IsA("BasePart") then
-            if State.LogSoundsToConsole then
-                print("[Samurai Jack Tracker] Звук:", sound.Name, "| Объект:", parentPart.Name)
+-- Отслеживание звуков
+local ignored = {Running=true, Jumping=true, Landing=true, FreeFalling=true, Climbing=true, Footstep=true}
+Workspace.DescendantAdded:Connect(function(d)
+    if d:IsA("Sound") then
+        d.Played:Connect(function()
+            if not State.SoundTracker or ignored[d.Name] or d.Looped then return end
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p.Character and d:IsDescendantOf(p.Character) then return end
             end
-            createWorldMarker(parentPart.Position, sound.Name .. " (" .. parentPart.Name .. ")", Color3.fromRGB(255, 200, 0))
-        end
-    end)
-end
+            if d.Parent and d.Parent:IsA("BasePart") then
+                local part = Instance.new("Part", Workspace)
+                part.Size = Vector3.new(1,1,1)
+                part.Position = d.Parent.Position
+                part.Anchored = true
+                part.CanCollide = false
+                part.Transparency = 1
 
-for _, desc in ipairs(Workspace:GetDescendants()) do
-    hookSound(desc)
-end
-Workspace.DescendantAdded:Connect(hookSound)
+                local bg = Instance.new("BillboardGui", part)
+                bg.Size = UDim2.new(0, 160, 0, 40)
+                bg.AlwaysOnTop = true
+                bg.Adornee = part
 
--- Элементы управления на вкладке Трекера
-TrackerTab:CreateToggle({
-    Name = "Метки шума / действий",
-    CurrentValue = false,
-    Flag = "ToggleSoundTracker",
-    Callback = function(Value)
-        State.SoundTracker = Value
-    end,
-})
+                local lbl = Instance.new("TextLabel", bg)
+                lbl.Size = UDim2.new(1,0,1,0)
+                lbl.BackgroundTransparency = 1
+                lbl.Text = "🔊 " .. d.Name
+                lbl.TextColor3 = Color3.fromRGB(255, 200, 0)
+                lbl.TextStrokeTransparency = 0
+                lbl.Font = Enum.Font.GothamBold
+                lbl.TextSize = 13
 
-TrackerTab:CreateSlider({
-    Name = "Время отображения метки (сек.)",
-    Range = {2, 15},
-    Increment = 1,
-    Suffix = " сек.",
-    CurrentValue = 5,
-    Flag = "SliderMarkerDuration",
-    Callback = function(Value)
-        State.MarkerDuration = Value
-    end,
-})
-
-TrackerTab:CreateToggle({
-    Name = "Фильтр: Игнорировать игроков",
-    CurrentValue = true,
-    Flag = "ToggleIgnorePlayers",
-    Callback = function(Value)
-        State.IgnorePlayers = Value
-    end,
-})
-
-TrackerTab:CreateToggle({
-    Name = "Отладка: Писать имена звуков в F9",
-    CurrentValue = false,
-    Flag = "ToggleDebugSounds",
-    Callback = function(Value)
-        State.LogSoundsToConsole = Value
-    end,
-})
-
--- Вкладка Об авторе и выгрузка
-InfoTab:CreateSection("Информация о разработке")
-
-InfoTab:CreateLabel("Автор скрипта: Samurai Jack")
-InfoTab:CreateLabel("Версия: 1.1 (Mobile Edition)")
-InfoTab:CreateLabel("UI Библиотека: Rayfield")
-
-InfoTab:CreateButton({
-    Name = "Полностью выгрузить и закрыть меню",
-    Callback = function()
-        State.Fullbright = false
-        State.SoundTracker = false
-        State.ShowSanityHUD = false
-        updateLighting()
-        clearCategoryESP("Ghost")
-        clearCategoryESP("Evidence")
-        clearCategoryESP("Cursed")
-        
-        if MobileToggleGui then MobileToggleGui:Destroy() end
-        if SanityGui then SanityGui:Destroy() end
-        Rayfield:Destroy()
-    end,
-})
-
-Rayfield:Notify({
-    Title = "Blair Helper (Mobile)",
-    Content = "Кнопка 'SJ' добавлена на экран. Автор: Samurai Jack",
-    Duration = 4
-})
+                task.delay(5, function() part:Destroy() end)
+            end
+        end)
+    end
+end)
